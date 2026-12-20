@@ -7,6 +7,8 @@ from google.adk.models.lite_llm import LiteLlm
 from google.adk.tools import load_memory
 from google.adk.tools.preload_memory_tool import PreloadMemoryTool
 
+from .callbacks import save_session_to_memory
+
 MODEL = LiteLlm(model=os.getenv("OPENAI_MODEL", "openai/gpt-4o-mini"))
 
 INSTRUCTION = (
@@ -39,4 +41,7 @@ def make_agent(mode: str = "none", callbacks: dict | None = None) -> Agent:
     )
 
 
-root_agent = make_agent(os.getenv("MEMORY_MODE", "load"))
+root_agent = make_agent(
+    os.getenv("MEMORY_MODE", "load"),
+    callbacks={"after_agent_callback": save_session_to_memory},
+)
