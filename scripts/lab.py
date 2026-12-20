@@ -9,11 +9,11 @@ from dotenv import load_dotenv
 # OPENAI_API_KEY and OPENAI_MODEL are already present in os.environ.
 load_dotenv("memory_agent/.env")
 
-from google.adk.memory import InMemoryMemoryService  # noqa: E402
 from google.adk.runners import Runner  # noqa: E402
 from google.adk.sessions import InMemorySessionService  # noqa: E402
 from google.genai import types  # noqa: E402
 
+from backends.factory import build_memory_service  # noqa: E402
 from memory_agent.agent import make_agent  # noqa: E402
 from memory_agent.filters import select_memorable  # noqa: E402
 
@@ -70,7 +70,7 @@ async def baseline() -> None:
 async def save_and_inspect() -> None:
     """Save the 'monday' session into InMemoryMemoryService and test keyword queries."""
     sessions = InMemorySessionService()
-    memory = InMemoryMemoryService()
+    memory = build_memory_service()
     runner = Runner(
         agent=make_agent("none"),
         app_name=APP,
@@ -111,7 +111,7 @@ async def save_and_inspect() -> None:
 async def recall(mode: str = "load") -> None:
     """Save 'monday' to memory and ask 'tuesday' about food and favourite animals."""
     sessions = InMemorySessionService()
-    memory = InMemoryMemoryService()
+    memory = build_memory_service()
     runner = Runner(
         agent=make_agent(mode),
         app_name=APP,
@@ -144,7 +144,7 @@ async def recall(mode: str = "load") -> None:
 async def selective() -> None:
     """Save only memorable user events from 'monday' via add_events_to_memory."""
     sessions = InMemorySessionService()
-    memory = InMemoryMemoryService()
+    memory = build_memory_service()
     runner = Runner(
         agent=make_agent("none"),
         app_name=APP,
@@ -179,11 +179,58 @@ async def selective() -> None:
     print(f"[search] query='vegetarian' -> {len(result.memories)} hit(s)")
 
 
+async def monday() -> None:
+    """Save vegetarian and morning-meetings preferences using preload mode."""
+    sessions = InMemorySessionService()
+    memory = build_memory_service()
+    runner = Runner(
+        agent=make_agent("preload"),
+        app_name=APP,
+        session_service=sessions,
+        memory_service=memory,
+    )
+
+    await sessions.create_session(app_name=APP, user_id=USER, session_id="monday")
+    await chat(
+        runner,
+        "monday",
+        "Hi! I'm vegetarian and I prefer morning meetings.",
+    )
+
+    session = await sessions.get_session(
+        app_name=APP,
+        user_id=USER,
+        session_id="monday",
+    )
+    await memory.add_session_to_memory(session)
+
+
+async def tuesday() -> None:
+    """Fresh process recalling both preferences from the configured memory backend."""
+    sessions = InMemorySessionService()
+    memory = build_memory_service()
+    runner = Runner(
+        agent=make_agent("preload"),
+        app_name=APP,
+        session_service=sessions,
+        memory_service=memory,
+    )
+
+    await sessions.create_session(app_name=APP, user_id=USER, session_id="tuesday")
+    await chat(
+        runner,
+        "tuesday",
+        "What food should I get for lunch, and when do I prefer meetings?",
+    )
+
+
 EXPERIMENTS = {
     "baseline": lambda _args: baseline(),
     "save": lambda _args: save_and_inspect(),
     "recall": lambda args: recall(args[0] if args else "load"),
     "selective": lambda _args: selective(),
+    "monday": lambda _args: monday(),
+    "tuesday": lambda _args: tuesday(),
 }
 
 
