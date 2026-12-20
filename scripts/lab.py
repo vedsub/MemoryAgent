@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 # OPENAI_API_KEY and OPENAI_MODEL are already present in os.environ.
 load_dotenv("memory_agent/.env")
 
+from google.adk.memory import InMemoryMemoryService  # noqa: E402
 from google.adk.runners import Runner  # noqa: E402
 from google.adk.sessions import InMemorySessionService  # noqa: E402
 from google.genai import types  # noqa: E402
@@ -62,6 +63,47 @@ async def baseline() -> None:
         "tuesday",
         "Can you suggest a lunch place for me?",
     )
+
+
+async def save_and_inspect() -> None:
+    """Save the 'monday' session into InMemoryMemoryService and test keyword queries."""
+    sessions = InMemorySessionService()
+    memory = InMemoryMemoryService()
+    runner = Runner(
+        agent=make_agent("none"),
+        app_name=APP,
+        session_service=sessions,
+        memory_service=memory,
+    )
+
+    await sessions.create_session(app_name=APP, user_id=USER, session_id="monday")
+    await chat(
+        runner,
+        "monday",
+        "Hi! I'm vegetarian and I have two cats.",
+    )
+
+    monday = await sessions.get_session(
+        app_name=APP,
+        user_id=USER,
+        session_id="monday",
+    )
+    await memory.add_session_to_memory(monday)
+
+    for query in ("vegetarian", "feline", "morning meetings"):
+        result = await memory.search_memory(
+            app_name=APP,
+            user_id=USER,
+            query=query,
+        )
+        print(f"[search] query={query!r} -> {len(result.memories)} hit(s)")
+        for item in result.memories:
+            text = ""
+            if item.content and item.content.parts:
+                text = "".join(
+                    part.text for part in item.content.parts if getattr(part, "text", None)
+                )
+            print(f"  - {text}")
 
 
 if __name__ == "__main__":
