@@ -106,5 +106,38 @@ async def save_and_inspect() -> None:
             print(f"  - {text}")
 
 
+async def recall(mode: str = "load") -> None:
+    """Save 'monday' to memory and ask 'tuesday' about food and favourite animals."""
+    sessions = InMemorySessionService()
+    memory = InMemoryMemoryService()
+    runner = Runner(
+        agent=make_agent(mode),
+        app_name=APP,
+        session_service=sessions,
+        memory_service=memory,
+    )
+
+    await sessions.create_session(app_name=APP, user_id=USER, session_id="monday")
+    await chat(
+        runner,
+        "monday",
+        "Hi! I'm vegetarian and I have two cats.",
+    )
+
+    monday = await sessions.get_session(
+        app_name=APP,
+        user_id=USER,
+        session_id="monday",
+    )
+    await memory.add_session_to_memory(monday)
+
+    await sessions.create_session(app_name=APP, user_id=USER, session_id="tuesday")
+    await chat(
+        runner,
+        "tuesday",
+        "Can you suggest a lunch place and remind me what my favourite animals are?",
+    )
+
+
 if __name__ == "__main__":
     asyncio.run(baseline())
