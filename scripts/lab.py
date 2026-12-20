@@ -1,6 +1,7 @@
 """Lab experiments for the long-term memory assistant."""
 
 import asyncio
+import sys
 
 from dotenv import load_dotenv
 
@@ -139,5 +140,25 @@ async def recall(mode: str = "load") -> None:
     )
 
 
+def main(argv: list[str]) -> None:
+    """Dispatch CLI experiment selection."""
+    experiment = argv[1] if len(argv) > 1 else "baseline"
+    if experiment == "baseline":
+        asyncio.run(baseline())
+    elif experiment == "save":
+        asyncio.run(save_and_inspect())
+    elif experiment == "recall":
+        mode = argv[2] if len(argv) > 2 else "load"
+        if mode not in ("load", "preload"):
+            raise SystemExit(
+                f"Invalid mode {mode!r}. Expected 'load' or 'preload'."
+            )
+        asyncio.run(recall(mode))
+    else:
+        raise SystemExit(
+            f"Unknown experiment {experiment!r}. Expected 'baseline', 'save', or 'recall'."
+        )
+
+
 if __name__ == "__main__":
-    asyncio.run(baseline())
+    main(sys.argv)
