@@ -1,0 +1,68 @@
+"""Lab experiments for the long-term memory assistant."""
+
+import asyncio
+
+from dotenv import load_dotenv
+
+# Load environment variables before importing memory_agent.agent so
+# OPENAI_API_KEY and OPENAI_MODEL are already present in os.environ.
+load_dotenv("memory_agent/.env")
+
+from google.adk.runners import Runner  # noqa: E402
+from google.adk.sessions import InMemorySessionService  # noqa: E402
+from google.genai import types  # noqa: E402
+
+from memory_agent.agent import make_agent  # noqa: E402
+
+APP = "memory_lab"
+USER = "asha"
+
+
+async def chat(runner: Runner, session_id: str, text: str) -> str:
+    """Send a user turn to the runner, print tool calls and final reply."""
+    print(f"[{session_id}] user: {text}")
+    message = types.Content(role="user", parts=[types.Part(text=text)])
+    final_text = ""
+
+    async for event in runner.run_async(
+        user_id=USER,
+        session_id=session_id,
+        new_message=message,
+    ):
+        for call in event.get_function_calls() or []:
+            print(f"[{session_id}] tool call: {call.name}({call.args})")
+        if event.is_final_response() and event.content and event.content.parts:
+            final_text = "".join(
+                part.text for part in event.content.parts if getattr(part, "text", None)
+            )
+            print(f"[{session_id}] mem: {final_text}")
+
+    return final_text
+
+
+async def baseline() -> None:
+    """Amnesia baseline: two separate sessions with no long-term memory."""
+    sessions = InMemorySessionService()
+    runner = Runner(
+        agent=make_agent("none"),
+        app_name=APP,
+        session_service=sessions,
+    )
+
+    await sessions.create_session(app_name=APP, user_id=USER, session_id="monday")
+    await chat(
+        runner,
+        "monday",
+        "Hi! I'm vegetarian and I have two cats.",
+    )
+
+    await sessions.create_session(app_name=APP, user_id=USER, session_id="tuesday")
+    await chat(
+        runner,
+        "tuesday",
+        "Can you suggest a lunch place for me?",
+    )
+
+
+if __name__ == "__main__":
+    asyncio.run(baseline())
