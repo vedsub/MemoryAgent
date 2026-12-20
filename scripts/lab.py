@@ -15,6 +15,7 @@ from google.adk.sessions import InMemorySessionService  # noqa: E402
 from google.genai import types  # noqa: E402
 
 from memory_agent.agent import make_agent  # noqa: E402
+from memory_agent.filters import select_memorable  # noqa: E402
 
 APP = "memory_lab"
 USER = "asha"
@@ -140,24 +141,62 @@ async def recall(mode: str = "load") -> None:
     )
 
 
+async def selective() -> None:
+    """Save only memorable user events from 'monday' via add_events_to_memory."""
+    sessions = InMemorySessionService()
+    memory = InMemoryMemoryService()
+    runner = Runner(
+        agent=make_agent("none"),
+        app_name=APP,
+        session_service=sessions,
+        memory_service=memory,
+    )
+
+    await sessions.create_session(app_name=APP, user_id=USER, session_id="monday")
+    await chat(runner, "monday", "Hi there!")
+    await chat(runner, "monday", "I am vegetarian and I love spicy ramen.")
+    await chat(runner, "monday", "What is the weather like today?")
+
+    monday = await sessions.get_session(
+        app_name=APP,
+        user_id=USER,
+        session_id="monday",
+    )
+    memorable = select_memorable(monday.events)
+    print(f"[selective] kept {len(memorable)}/{len(monday.events)} event(s)")
+    await memory.add_events_to_memory(
+        app_name=APP,
+        user_id=USER,
+        events=memorable,
+        session_id="monday",
+    )
+
+    result = await memory.search_memory(
+        app_name=APP,
+        user_id=USER,
+        query="vegetarian",
+    )
+    print(f"[search] query='vegetarian' -> {len(result.memories)} hit(s)")
+
+
+EXPERIMENTS = {
+    "baseline": lambda _args: baseline(),
+    "save": lambda _args: save_and_inspect(),
+    "recall": lambda args: recall(args[0] if args else "load"),
+    "selective": lambda _args: selective(),
+}
+
+
 def main(argv: list[str]) -> None:
     """Dispatch CLI experiment selection."""
     experiment = argv[1] if len(argv) > 1 else "baseline"
-    if experiment == "baseline":
-        asyncio.run(baseline())
-    elif experiment == "save":
-        asyncio.run(save_and_inspect())
-    elif experiment == "recall":
-        mode = argv[2] if len(argv) > 2 else "load"
-        if mode not in ("load", "preload"):
-            raise SystemExit(
-                f"Invalid mode {mode!r}. Expected 'load' or 'preload'."
-            )
-        asyncio.run(recall(mode))
-    else:
-        raise SystemExit(
-            f"Unknown experiment {experiment!r}. Expected 'baseline', 'save', or 'recall'."
-        )
+    if experiment not in EXPERIMENTS:
+        valid = ", ".join(repr(name) for name in EXPERIMENTS)
+        raise SystemExit(f"Unknown experiment {experiment!r}. Expected one of: {valid}.")
+    extra = argv[2:]
+    if experiment == "recall" and extra and extra[0] not in ("load", "preload"):
+        raise SystemExit(f"Invalid mode {extra[0]!r}. Expected 'load' or 'preload'.")
+    asyncio.run(EXPERIMENTS[experiment](extra))
 
 
 if __name__ == "__main__":
